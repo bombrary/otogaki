@@ -136,6 +136,13 @@ suite =
                             velocityAt 46 2 notes |> Maybe.withDefault 0
                     in
                     Expect.greaterThan openHat kick
+            , test "はねる16: ハイハット（pitch 42）は step 1,5,9,13 に無く、残り 12 ステップ全部にある" <|
+                \_ ->
+                    notesFor "はねる16"
+                        |> List.filter (\n -> n.pitch == 42)
+                        |> List.map (\n -> n.start // Data.Time.ticksPerSixteenth)
+                        |> List.sort
+                        |> Expect.equal [ 0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15 ]
             ]
         , describe "適用範囲"
             [ test "2小節の範囲でパターンが2周ぶん置かれ、2周目が +1小節ぶんずれる" <|
