@@ -1,6 +1,7 @@
 import * as Tone from "tone";
 import { DrumMachine, ElectricPiano, Mallet, Mellotron, Smolken, Soundfont, SplendidGrandPiano } from "smplr";
 import * as audioCache from "./audioCache.js";
+import { FashionBass } from "./fashionBass.js";
 
 // Elm 側 Codec.Performance.metronomeTrackId と一致させる。自然停止の終端計算からメトロノームの
 // クリックを除外するために使う（timeline 末尾の余白小節に食い込むのを防ぐ）。
@@ -293,8 +294,7 @@ function loaderFor(name, ctx, extraOpts = {}) {
     case "electricGuitarJazz":
       return new Soundfont(ctx, { instrument: "electric_guitar_jazz", ...extraOpts });
     case "electricBass":
-      // MusyngKite の electric_bass_finger は高音域でオクターブ落ちするので FluidR3_GM を使う
-      return new Soundfont(ctx, { instrument: "electric_bass_finger", kit: "FluidR3_GM", ...extraOpts });
+      return new FashionBass(ctx, extraOpts);
     case "uprightBass":
       return new Smolken(ctx, { instrument: "Pizzicato", ...extraOpts });
     case "vibraphone":
