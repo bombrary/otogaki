@@ -6,7 +6,7 @@ import Data.Key
 import Data.Meter
 import Data.Project
 import Data.Timeline
-import Data.Track exposing (Instrument(..))
+import Data.Track exposing (Instrument(..), TrackKind(..))
 import Expect
 import Test exposing (Test, describe, test)
 
@@ -112,8 +112,14 @@ parseSuite =
                             |> Maybe.map .bars
                             |> Expect.equal
                                 (Just
-                                    [ "EM7", "F#7/E", "Ebm7/E", "G#m7/E"
-                                    , "EM7", "F#7/E", "Ebm7/E", "G#m7/E"
+                                    [ "EM7"
+                                    , "F#7/E"
+                                    , "Ebm7/E"
+                                    , "G#m7/E"
+                                    , "EM7"
+                                    , "F#7/E"
+                                    , "Ebm7/E"
+                                    , "G#m7/E"
                                     ]
                                 )
 
@@ -404,6 +410,76 @@ applyToProjectPreservingIdsSuite =
 
                     Err e ->
                         Expect.fail ("parse failed: " ++ e.message)
+        , test "先頭にブロックを足すと、名前が同じセクションのノートが一緒に後ろへずれる" <|
+            \_ ->
+                let
+                    before =
+                        followProject [ ( 3, "サビ", 8 ) ] [ bar 0, bar 4, bar 9 ]
+                in
+                case applyFollow "Aメロ\nC | F | G | C |\n\nサビ\nC | G | Am | F | C | G | Am | F |" before of
+                    Ok ( blocks, after ) ->
+                        Expect.all
+                            [ \p -> List.map .id p.sections |> Expect.equal [ before.nextId, 3 ]
+                            , \p -> List.map .name p.sections |> Expect.equal [ "Aメロ", "サビ" ]
+                            , \p -> List.map .lengthBars p.sections |> Expect.equal [ 4, 8 ]
+                            , \p -> noteStartsOf p |> Expect.equal [ bar 4, bar 8, bar 13 ]
+                            , \p -> p.nextId |> Expect.equal (before.nextId + 1)
+                            , \p -> p.referenceAudio.offsetMs |> Expect.equal (1000 - 8000)
+                            , \p -> p.chordTrack.text |> Expect.equal (ChordSheet.toChordText blocks)
+                            ]
+                            after
+
+                    Err msg ->
+                        Expect.fail msg
+        , test "名前を変えただけなら位置で引き継ぎ、ノートも参考オーディオも動かない" <|
+            \_ ->
+                let
+                    before =
+                        followProject [ ( 2, "Aメロ", 4 ), ( 3, "サビ", 4 ) ] [ bar 0, bar 4 ]
+                in
+                case applyFollow "イントロ\nC | F | G | C |\n\nサビ\nC | G | Am | F |" before of
+                    Ok ( _, after ) ->
+                        Expect.all
+                            [ \p -> List.map .id p.sections |> Expect.equal [ 2, 3 ]
+                            , \p -> noteStartsOf p |> Expect.equal [ bar 0, bar 4 ]
+                            , \p -> p.referenceAudio.offsetMs |> Expect.equal 1000
+                            ]
+                            after
+
+                    Err msg ->
+                        Expect.fail msg
+        , test "途中のブロックを伸ばすと、後ろのセクションと余白のノートだけがずれる" <|
+            \_ ->
+                let
+                    before =
+                        followProject [ ( 2, "Aメロ", 4 ), ( 3, "サビ", 4 ) ] [ bar 0, bar 4, bar 9 ]
+                in
+                case applyFollow "Aメロ\nC | F | G | C | F | G |\n\nサビ\nC | G | Am | F |" before of
+                    Ok ( _, after ) ->
+                        Expect.all
+                            [ \p -> noteStartsOf p |> Expect.equal [ bar 0, bar 6, bar 11 ]
+                            , \p -> List.map .id p.sections |> Expect.equal [ 2, 3 ]
+                            ]
+                            after
+
+                    Err msg ->
+                        Expect.fail msg
+        , test "ブロックを消すと、消えたセクションのノートは残り、後ろのセクションのノートは前へ寄る" <|
+            \_ ->
+                let
+                    before =
+                        followProject [ ( 2, "Aメロ", 4 ), ( 3, "サビ", 4 ) ] [ bar 1, bar 5 ]
+                in
+                case applyFollow "サビ\nC | G | Am | F |" before of
+                    Ok ( _, after ) ->
+                        Expect.all
+                            [ \p -> List.map .id p.sections |> Expect.equal [ 3 ]
+                            , \p -> noteStartsOf p |> List.sort |> Expect.equal [ bar 1, bar 1 ]
+                            ]
+                            after
+
+                    Err msg ->
+                        Expect.fail msg
         , test "無題ブロックは既存名にフォールバックせず「セクション N」になる" <|
             \_ ->
                 let
@@ -420,3 +496,59 @@ applyToProjectPreservingIdsSuite =
                     Err e ->
                         Expect.fail ("parse failed: " ++ e.message)
         ]
+
+
+bar : Int -> Int
+bar n =
+    n * Data.Meter.ticksPerBar Data.Meter.default
+
+
+followProject : List ( Int, String, Int ) -> List Int -> Data.Project.Project
+followProject sections noteStarts =
+    let
+        demo =
+            Data.Project.demo
+
+        notes =
+            noteStarts
+                |> List.indexedMap
+                    (\i start -> { id = i + 1, pitch = 60, start = start, duration = 480, velocity = 100 })
+
+        ra =
+            demo.referenceAudio
+    in
+    { demo
+        | sections =
+            sections
+                |> List.map
+                    (\( id, name, lengthBars ) ->
+                        { id = id, name = name, lengthBars = lengthBars, memo = "", key = Data.Key.default, meter = Data.Meter.default }
+                    )
+        , tracks = demo.tracks |> List.take 1 |> List.map (\t -> { t | kind = NoteTrack notes })
+        , bpm = 120
+        , referenceAudio = { ra | offsetMs = 1000 }
+    }
+
+
+noteStartsOf : Data.Project.Project -> List Int
+noteStartsOf project =
+    project.tracks
+        |> List.concatMap
+            (\t ->
+                case t.kind of
+                    NoteTrack ns ->
+                        List.map .start ns
+
+                    DrumTrack ns ->
+                        List.map .start ns
+            )
+
+
+applyFollow : String -> Data.Project.Project -> Result String ( List ChordSheet.Block, Data.Project.Project )
+applyFollow sheet before =
+    case ChordSheet.parse sheet of
+        Ok blocks ->
+            Ok ( blocks, ChordSheet.applyToProjectPreservingIds blocks before )
+
+        Err e ->
+            Err ("parse failed: " ++ e.message)

@@ -16,18 +16,21 @@ module Data.Project exposing
     , mergeNotes
     , moveSection
     , moveSectionToIndex
+    , moveTrackToIndex
+    , notesOf
+    , realignNotesToSections
     , removeBars
     , removeNote
     , removeScrap
     , removeSection
-    , moveTrackToIndex
-    , notesOf
     , removeTrack
     , removeVoicing
     , renameProject
     , reorderSectionsWithContent
     , sanitizeFileName
     , sectionBounds
+    , sectionPlacements
+    , ticksToMs
     , timeline
     , updateChordTrack
     , updateNote
@@ -234,7 +237,7 @@ renameProject name project =
     { project | name = name }
 
 
-{-| 書き出しファイル名に使う前にファイルシステム上問題になりやすい文字（ / 、\ 、改行・タブ）を除去し trimする。
+{-| 書き出しファイル名に使う前にファイルシステム上問題になりやすい文字（ / 、\\ 、改行・タブ）を除去し trimする。
 空になったら「無題」にフォールバックする。
 -}
 sanitizeFileName : String -> String
@@ -485,13 +488,19 @@ dropWhileBlank chunks =
             []
 
 
-{-| セクションの並べ替えを、各セクションに属するノート・コード小節ごと適用して行う。newSections は
-`project.sections` の並び替え（要素集合は同一）であること。どのセクションにも属さない余白領域（セクション
-合計を超えた部分）のノート・コードは動かさない。コメント内に | があるとチャンク境界がズレる
-（`transposeBars` と同じ既知の限界）。
+{-| セクション列を newSections に置き換え、各ノートを「元いたセクション」の新しい位置へ付いてこさせる。
+newSections に元と同じ id のセクションがあれば「同じセクション」とみなす（長さや名前は変わっていてよい）。
+
+  - 元のセクション S の範囲に始まるノート: S が newSections に残っていれば (新 startTicks - 旧 startTicks) だけ動く。
+    残っていなければ動かない。
+  - 元のセクション合計を超えた余白に始まるノート: (新合計 ticks - 旧合計 ticks) だけ動く（並べ替えでは 0 なので動かない）。
+
+コードトラック本文は触らない（コード譜から呼ぶときは本文がそのまま新しい値になり、並べ替えから呼ぶときは
+チャンク単位で別に組み直すため）。
+
 -}
-reorderSectionsWithContent : List Section -> Project -> Project
-reorderSectionsWithContent newSections project =
+realignNotesToSections : List Section -> Project -> Project
+realignNotesToSections newSections project =
     let
         oldPlacements =
             sectionPlacements project.sections
@@ -502,6 +511,16 @@ reorderSectionsWithContent newSections project =
         oldPlacementsList =
             project.sections
                 |> List.filterMap (\s -> Dict.get s.id oldPlacements |> Maybe.map (\p -> ( s.id, p )))
+
+        sectionsTotalTicks sections =
+            sections
+                |> List.foldl (\s acc -> acc + s.lengthBars * Data.Meter.ticksPerBar s.meter) 0
+
+        oldTotalTicks =
+            sectionsTotalTicks project.sections
+
+        marginDelta =
+            sectionsTotalTicks newSections - oldTotalTicks
 
         findOldSection tick =
             oldPlacementsList |> List.filter (\( _, p ) -> tick >= p.startTicks && tick < p.endTicks) |> List.head
@@ -517,10 +536,31 @@ reorderSectionsWithContent newSections project =
                             note
 
                 Nothing ->
-                    note
+                    if note.start >= oldTotalTicks then
+                        { note | start = note.start + marginDelta }
+
+                    else
+                        note
 
         shiftedProject =
             mapAllNotes (List.map shiftNote) project
+    in
+    { shiftedProject | sections = newSections }
+
+
+{-| セクションの並べ替えを、各セクションに属するノート・コード小節ごと適用して行う。newSections は
+`project.sections` の並び替え（要素集合は同一）であること。どのセクションにも属さない余白領域（セクション
+合計を超えた部分）のノート・コードは動かさない。コメント内に | があるとチャンク境界がズレる
+（`transposeBars` と同じ既知の限界）。
+-}
+reorderSectionsWithContent : List Section -> Project -> Project
+reorderSectionsWithContent newSections project =
+    let
+        shiftedProject =
+            realignNotesToSections newSections project
+
+        oldPlacements =
+            sectionPlacements project.sections
 
         totalBars =
             List.foldl (\s acc -> acc + s.lengthBars) 0 project.sections

@@ -21,6 +21,7 @@ Section 列とコードトラックのテキストに変換する。
     Fmaj7 | G7/F | Em7 | Am7 |
 
 パース仕様はこのモジュールの doc コメントが情報源。詳細は各関数を参照。
+
 -}
 
 import Data.ChordTrack exposing (ChordTrack)
@@ -28,6 +29,8 @@ import Data.Key exposing (Key)
 import Data.Meter exposing (Meter)
 import Data.Project exposing (Project)
 import Data.Section exposing (Section)
+import Dict
+import Set
 
 
 type alias Block =
@@ -261,6 +264,7 @@ toChordText blocks =
 
 既知の制限: 小節内コメントは同じ行の後続小節ごと消えうる。セクション合計を超えるオーバーフロー小節は
 出力に含まれず、書き戻すと失われる。
+
 -}
 toSheetText : List Section -> ChordTrack -> String
 toSheetText sections track =
@@ -297,51 +301,150 @@ toSheetText sections track =
         |> String.join "\n\n"
 
 
-{-| ブロック列をプロジェクトへ反映する。位置ベースで既存セクションの id / key / meter / memo を引き継いで
+{-| ブロック列をプロジェクトへ反映する。既存セクションの id / key / meter / memo を引き継いで
 ID を安定させる（テキスト入力のたびに呼ばれるため、毎回振り直すと選択状態が崩れる）。
 
-インデックス i のブロックは、既存 sections の同じ位置にセクションがあれば id/key/meter/memo を引き継ぎ、
-name と lengthBars だけ上書きする（name は title があればそれ、なければ自動命名）。既存セクション数を超える
-ブロックには nextId から新規 ID を振る。ブロック数が既存より少なければ末尾セクションは消える。
+ブロックと既存セクションの対応は 2 段で取る。
+
+1.  名前: title があるブロックは、まだ使っていない既存セクションのうち name が同じ最初のものに対応させる。
+2.  位置: 1 で対応が付かなかったブロック i は、既存 sections の i 番目がまだ使われていなければそれに対応させる
+    （名前を書き換え中のキーストローク途中でも id が揺れないように。無題ブロックもここ）。
+
+どちらにも当たらないブロックは新規セクション（`nextId` から順に ID を振る）。対応が付いたものは id/key/meter/memo を
+保ち、name（title があればそれ、なければ「セクション N」）と lengthBars だけ上書きする。既存セクションに対応するブロックが
+無ければそのセクションは消える。
+
+ノートはセクションごと新しい位置へ付いてこさせ（`Data.Project.realignNotesToSections`）、参考オーディオの
+offsetMs は、同じ id のセクションのうち新しい並びで最初に開始 tick が変わったものの差分だけ
+`insertBars` と同じ向きにずらす。
+
 -}
 applyToProjectPreservingIds : List Block -> Project -> Project
 applyToProjectPreservingIds blocks project =
     let
-        existingCount =
-            List.length project.sections
+        indexedBlocks =
+            List.indexedMap Tuple.pair blocks
+
+        -- 1. 名前で対応
+        ( usedByName, matchedByName ) =
+            indexedBlocks
+                |> List.foldl
+                    (\( i, b ) ( used, matched ) ->
+                        case b.title of
+                            Just t ->
+                                case List.filter (\s -> s.name == t && not (Set.member s.id used)) project.sections |> List.head of
+                                    Just existing ->
+                                        ( Set.insert existing.id used, Dict.insert i existing matched )
+
+                                    Nothing ->
+                                        ( used, matched )
+
+                            Nothing ->
+                                ( used, matched )
+                    )
+                    ( Set.empty, Dict.empty )
 
         sectionAt i =
             project.sections |> List.drop i |> List.head
 
-        toSection i b =
-            let
-                name =
-                    Maybe.withDefault ("セクション " ++ String.fromInt (i + 1)) b.title
+        nameOf i b =
+            Maybe.withDefault ("セクション " ++ String.fromInt (i + 1)) b.title
 
-                lengthBars =
-                    List.length b.bars
-            in
-            case sectionAt i of
-                Just existing ->
-                    { existing | name = name, lengthBars = lengthBars }
+        -- 2. 位置でフォールバック、3. 新規
+        ( _, newIdCount, sectionsRev ) =
+            indexedBlocks
+                |> List.foldl
+                    (\( i, b ) ( used, newCount, acc ) ->
+                        let
+                            name =
+                                nameOf i b
 
-                Nothing ->
-                    { id = project.nextId + (i - existingCount)
-                    , name = name
-                    , lengthBars = lengthBars
-                    , memo = ""
-                    , key = Data.Key.default
-                    , meter = Data.Meter.default
-                    }
+                            lengthBars =
+                                List.length b.bars
+                        in
+                        case Dict.get i matchedByName of
+                            Just existing ->
+                                ( used, newCount, { existing | name = name, lengthBars = lengthBars } :: acc )
 
-        newIdCount =
-            Basics.max 0 (List.length blocks - existingCount)
+                            Nothing ->
+                                case sectionAt i of
+                                    Just existing ->
+                                        if Set.member existing.id used then
+                                            ( used
+                                            , newCount + 1
+                                            , newSection (project.nextId + newCount) name lengthBars :: acc
+                                            )
+
+                                        else
+                                            ( Set.insert existing.id used
+                                            , newCount
+                                            , { existing | name = name, lengthBars = lengthBars } :: acc
+                                            )
+
+                                    Nothing ->
+                                        ( used
+                                        , newCount + 1
+                                        , newSection (project.nextId + newCount) name lengthBars :: acc
+                                        )
+                    )
+                    ( usedByName, 0, [] )
+
+        newSections =
+            List.reverse sectionsRev
+
+        oldPlacements =
+            Data.Project.sectionPlacements project.sections
+
+        newPlacements =
+            Data.Project.sectionPlacements newSections
+
+        firstShiftDelta =
+            newSections
+                |> List.filterMap
+                    (\s ->
+                        case ( Dict.get s.id oldPlacements, Dict.get s.id newPlacements ) of
+                            ( Just o, Just n ) ->
+                                if o.startTicks /= n.startTicks then
+                                    Just (n.startTicks - o.startTicks)
+
+                                else
+                                    Nothing
+
+                            _ ->
+                                Nothing
+                    )
+                |> List.head
+
+        realigned =
+            Data.Project.realignNotesToSections newSections project
 
         ct =
-            project.chordTrack
+            realigned.chordTrack
+
+        ra =
+            realigned.referenceAudio
+
+        newReferenceAudio =
+            case firstShiftDelta of
+                Just delta ->
+                    { ra | offsetMs = ra.offsetMs - round (Data.Project.ticksToMs project.bpm delta) }
+
+                Nothing ->
+                    ra
     in
-    { project
-        | sections = List.indexedMap toSection blocks
-        , chordTrack = { ct | text = toChordText blocks }
+    { realigned
+        | chordTrack = { ct | text = toChordText blocks }
         , nextId = project.nextId + newIdCount
+        , referenceAudio = newReferenceAudio
+    }
+
+
+newSection : Int -> String -> Int -> Section
+newSection id name lengthBars =
+    { id = id
+    , name = name
+    , lengthBars = lengthBars
+    , memo = ""
+    , key = Data.Key.default
+    , meter = Data.Meter.default
     }
