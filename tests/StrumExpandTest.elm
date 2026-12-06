@@ -294,6 +294,54 @@ strumExpandSuite =
                 Expect.equal
                     [ ( 0, Down ), ( 4, Down ), ( 6, Down ), ( 7, Up ), ( 9, Up ), ( 10, Down ), ( 12, Down ), ( 14, Down ), ( 15, Up ) ]
                     actual
+        , test "2+1+1+2+1+1 プリセットの step 列は [0,4,6,8,12,14]" <|
+            \_ ->
+                let
+                    pattern =
+                        Data.StrumPattern.byName "2+1+1+2+1+1" |> Maybe.withDefault { name = "", strums = [] }
+                in
+                Expect.equal [ 0, 4, 6, 8, 12, 14 ] (List.map .step pattern.strums)
+        , test "2+2+2+1+1 プリセットの step 列は [0,4,8,12,14]" <|
+            \_ ->
+                let
+                    pattern =
+                        Data.StrumPattern.byName "2+2+2+1+1" |> Maybe.withDefault { name = "", strums = [] }
+                in
+                Expect.equal [ 0, 4, 8, 12, 14 ] (List.map .step pattern.strums)
+        , test "2+1+1+2+1+1 と 2+2+2+1+1 は半小節でコードが変わってもストロークがまたがない" <|
+            \_ ->
+                let
+                    half =
+                        Data.Time.ticksPerBar // 2
+
+                    chordC =
+                        { root = 0, quality = Maj, extensions = [], alterations = [], bass = Nothing, voicing = Nothing }
+
+                    chordG =
+                        { root = 7, quality = Maj, extensions = [], alterations = [], bass = Nothing, voicing = Nothing }
+
+                    resolvedChords =
+                        [ { startTicks = 0, durationTicks = half, chord = chordC }
+                        , { startTicks = half, durationTicks = half, chord = chordG }
+                        ]
+
+                    check name =
+                        let
+                            pattern =
+                                Data.StrumPattern.byName name |> Maybe.withDefault { name = "", strums = [] }
+
+                            notes =
+                                StrumExpand.expand { startTicks = 0, endTicks = Data.Time.ticksPerBar } True [] pattern resolvedChords
+                        in
+                        ( notes
+                            |> List.filter (\n -> n.start < half)
+                            |> List.all (\n -> n.start + n.duration <= half)
+                        , notes |> List.any (\n -> n.start == half)
+                        )
+                in
+                Expect.equal
+                    [ ( True, True ), ( True, True ), ( False, False ) ]
+                    [ check "2+1+1+2+1+1", check "2+2+2+1+1", check "3+3+2" ]
         , test "アルペジオパターンを適用すると、コード構成音の数だけノートが低音から順に1回ずつ配置される" <|
             \_ ->
                 let

@@ -77,7 +77,8 @@ patterns =
             List.range 0 15
                 |> List.map
                     (\i ->
-                        pickStrum i i
+                        pickStrum i
+                            i
                             (if i == 0 then
                                 90
 
@@ -102,6 +103,25 @@ patterns =
             [ strum 0 Down 100
             , strum 6 Down 70
             , strum 12 Down 100
+            ]
+      }
+    , { name = "2+1+1+2+1+1"
+      , strums =
+            [ strum 0 Down 100
+            , strum 4 Down 85
+            , strum 6 Up 70
+            , strum 8 Down 95
+            , strum 12 Down 85
+            , strum 14 Up 70
+            ]
+      }
+    , { name = "2+2+2+1+1"
+      , strums =
+            [ strum 0 Down 100
+            , strum 4 Down 85
+            , strum 8 Down 95
+            , strum 12 Down 85
+            , strum 14 Up 70
             ]
       }
     ]
