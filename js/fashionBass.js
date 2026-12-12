@@ -38,14 +38,32 @@ const LAYERS = [
 // ラウンドロビンは rr1 だけ。
 const ROUND_ROBIN = "rr1";
 
-function buildBuffers() {
-  const buffers = {};
+function sampleUrls() {
+  const urls = {};
   for (const range of RANGES) {
     for (const layer of LAYERS) {
-      buffers[`${range.name}_${layer.name}`] = `${BASE_URL}${range.name}_${layer.name}_${ROUND_ROBIN}.wav`;
+      urls[`${range.name}_${layer.name}`] = `${BASE_URL}${range.name}_${layer.name}_${ROUND_ROBIN}.wav`;
     }
   }
-  return buffers;
+  return urls;
+}
+
+// smplr 0.16 の Sampler に URL 表を渡すと、全ファイルの到着を待たずに load が解決する
+// （createAudioBuffersLoader が Promise.all([配列]) と配列を一段余計に包んでいる）。
+// 読込完了を正しく待つため、ローダ関数を自前で渡す。
+function loadSamples(storage) {
+  return async (context, buffers) => {
+    await Promise.all(
+      Object.entries(sampleUrls()).map(async ([name, url]) => {
+        const response = await storage.fetch(url);
+        if (response.status !== 200) {
+          console.warn("[fashionBass] sample load failed:", response.status, url);
+          return;
+        }
+        buffers[name] = await context.decodeAudioData(await response.arrayBuffer());
+      })
+    );
+  };
 }
 
 function rangeFor(note) {
@@ -62,11 +80,12 @@ function layerFor(velocity) {
 
 export class FashionBass {
   constructor(ctx, options = {}) {
+    const storage = options.storage ?? new CacheStorage("otogaki-samples");
     this.sampler = new Sampler(ctx, {
       ...options,
-      buffers: buildBuffers(),
+      buffers: loadSamples(storage),
       decayTime: 0.15, // sfz の ampeg_release=0.150 に合わせる
-      storage: options.storage ?? new CacheStorage("otogaki-samples"),
+      storage,
     });
     this.load = this.sampler.load.then(() => this);
   }

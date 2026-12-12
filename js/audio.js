@@ -667,12 +667,15 @@ function scheduleNaturalStop(events, ppq) {
 
 async function play(p) {
   stopPlayback();
+  const generation = playGeneration;
 
   applyTrackMeta(p.tracks);
   currentPpq = p.ppq;
 
   const usedInstruments = [...new Set(p.events.map((e) => e.instrument))];
   await Promise.all(usedInstruments.map(loadInstrument));
+  // 読込を待つ間に停止（または次の再生）が来ていたら、この再生は始めない。
+  if (generation !== playGeneration) return;
 
   const t = Tone.getTransport();
   t.PPQ = p.ppq;
@@ -704,9 +707,8 @@ async function play(p) {
 
   // AudioContext が中断されたままだと Transport のクロックが進まず、ボタンは反応しているのに音も再生ヘッドも動かない状態になる。
   // ensureAudio で捕らえ切れなかったケースの保険として、実際に進んだかを短時間後に確認する。
-  const myGeneration = playGeneration;
   setTimeout(() => {
-    if (playGeneration !== myGeneration) return;
+    if (playGeneration !== generation) return;
     const ctx = Tone.getContext().rawContext;
     const stalled = ctx.state !== "running" || t.state !== "started" || t.ticks <= effectiveStartTicks;
     if (stalled) notifyAudioUnavailable();
