@@ -439,6 +439,7 @@ scrollFrame f =
                     "none"
             )
         , HA.tabindex 0
+        , HA.attribute "role" "region"
         , HA.attribute "aria-label" f.ariaLabel
         , Html.Events.on "scroll" (scrollDecoder f.scrolled)
         , Html.Events.on "touchstart" (Decode.succeed f.touched)
@@ -594,6 +595,7 @@ chordTrackView config opts previewNotes chordLane =
                     [ HA.id pianoRollScrollId
                     , HA.style "overflow-x" "auto"
                     , HA.tabindex 0
+                    , HA.attribute "role" "region"
                     , HA.attribute "aria-label" "コード進行トラック"
                     , Html.Events.on "scroll" (scrollDecoder config.scrolled)
                     , Html.Events.on "touchstart" (Decode.succeed config.touched)

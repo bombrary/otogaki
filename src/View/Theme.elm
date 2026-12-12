@@ -11,8 +11,8 @@ module View.Theme exposing
     , gridRowWhiteKey
     , highlight
     , highlightContainer
-    , inversePrimary
     , inverseOnSurface
+    , inversePrimary
     , inverseSurface
     , keyBlack
     , keyWhite
@@ -681,6 +681,7 @@ reset・body のフォント/配色・:focus-visible・ボタンの state layer�
 state layer は `::after` 擬似要素 + `currentColor` で重ねる方式にする。これにより
 ボタンの背景色・文字色は引き続き Elm 側（Theme の定数）が単一の情報源のまま、
 クラス名を1つ足すだけで hover/active の見た目が付く。
+
 -}
 globalCss : Html.Html msg
 globalCss =
@@ -745,6 +746,8 @@ cssRules =
     , "button:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid "
         ++ primary
         ++ "; outline-offset: 1px; }"
+    , -- WCAG 2.5.8（操作対象の最小サイズ 24px）。ネイティブの select / 文字入力は既定で 19〜21px しかない。
+      "select, input[type=\"text\"], input[type=\"number\"] { min-height: 24px; box-sizing: border-box; }"
     , ".m3-btn { position: relative; }"
     , ".m3-btn::after { content: \"\"; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; transition: opacity 0.1s; }"
     , ".m3-btn:hover::after { opacity: 0.08; }"

@@ -6682,7 +6682,7 @@ view model =
         durationSelect =
             div [ style "display" "flex", style "align-items" "center", style "gap" "0.4rem" ]
                 [ span [ style "font-size" "0.85rem", Html.Attributes.title "新規配置時のノートの長さ" ] [ text "音価: " ]
-                , Html.select [ onInput ChangedDefaultDuration ]
+                , Html.select [ onInput ChangedDefaultDuration, Html.Attributes.attribute "aria-label" "音価" ]
                     (List.map
                         (\( ticks, label_ ) ->
                             Html.option
@@ -6707,7 +6707,7 @@ view model =
         gridSelect =
             div [ style "display" "flex", style "align-items" "center", style "gap" "0.4rem" ]
                 [ span [ style "font-size" "0.85rem" ] [ text "グリッド: " ]
-                , Html.select [ onInput ChangedGridUnit ]
+                , Html.select [ onInput ChangedGridUnit, Html.Attributes.attribute "aria-label" "グリッド" ]
                     (List.map
                         (\unit ->
                             Html.option
@@ -7058,7 +7058,10 @@ view model =
         editSidePanels =
             div
                 [ Html.Attributes.class "pane-scroll"
-                , style "flex" "0 1 auto"
+
+                -- flex-shrink は 0。1 にすると flex-basis（中身の高さ）に比例して縮むので、閉じた 1 行だけの
+                -- 状態でも狭い画面ではピアノロール枠と一緒に縮み、タブバーの下に隠れる。高さの上限は max-height で守る。
+                , style "flex" "0 0 auto"
                 , style "min-height" "0"
                 , style "max-height" "45%"
                 ]
@@ -7150,7 +7153,7 @@ view model =
         editPageSidePanels =
             div
                 [ Html.Attributes.class "pane-scroll"
-                , style "flex" "0 1 auto"
+                , style "flex" "0 0 auto" -- editSidePanels と同じ理由で縮ませない
                 , style "min-height" "0"
                 , style "max-height" "45%"
                 ]
