@@ -624,7 +624,7 @@ init flags =
       , editingVoicingIndex = Nothing
       , pendingVoicingDelete = Nothing
       , chordCopyFeedback = False
-      , chordSheetDraft = Just (Data.ChordSheet.toSheetText project.sections project.chordTrack |> Data.ChordTrack.wrapBarLines 4)
+      , chordSheetDraft = Just (chordSheetDraftText project)
       , voicingPreviewRoot = 0
       , voicingPresetQuality = "maj7"
       , voicingPresetShape = "クローズド"
@@ -2295,6 +2295,14 @@ resizeSectionBars sectionId newLenRaw model =
     { model | project = Data.Project.updateSection sectionId (\s -> { s | lengthBars = clamp 1 64 newLenRaw }) model.project }
 
 
+{-| コード進行パネルの textarea に出す文字列。4 小節ごとに改行する。
+-}
+chordSheetDraftText : Data.Project.Project -> String
+chordSheetDraftText project =
+    Data.ChordSheet.toSheetText project.sections project.chordTrack
+        |> Data.ChordTrack.wrapBarLines 4
+
+
 {-| コード進行パネルが開いている（chordSheetDraft が Just の）間、シートの元データ（セクション列または
 コードトラック本文）が変わったら textarea の下書きを toSheetText で作り直す。ChangedChordSheetText 自体は
 呼び出し側（updateラッパー）で除外する（ユーザーが入力中の生テキスト—コメントや途中の崩れた形式—を
@@ -2304,7 +2312,7 @@ refreshChordSheetDraft : Model -> Model
 refreshChordSheetDraft m =
     case m.chordSheetDraft of
         Just _ ->
-            { m | chordSheetDraft = Just (Data.ChordSheet.toSheetText m.project.sections m.project.chordTrack |> Data.ChordTrack.wrapBarLines 4) }
+            { m | chordSheetDraft = Just (chordSheetDraftText m.project) }
 
         Nothing ->
             m
@@ -2564,7 +2572,7 @@ attemptSetPianoRollScrollY model target retriesLeft =
                     targetY =
                         case target of
                             ScrollCenterOnPitch pitch ->
-                                PianoRoll.centerScrollTop (pianoRollDims model) vp.viewport.height pitch
+                                PianoRoll.centerScrollTop (pianoRollDimensions model) vp.viewport.height pitch
 
                             ScrollRestoreY y ->
                                 y
@@ -2603,8 +2611,8 @@ restorePianoRollScrollCmd model =
 必ず一致させる必要があるので、同じ式をここにも持たせている（二重管理だが、両者を一つにまとめるには
 `view` の大規模な let 内の値を外から参照できない制約があるため、式自体を揃えて優先する）。
 -}
-pianoRollDims : Model -> PianoRoll.Dims
-pianoRollDims model =
+pianoRollDimensions : Model -> PianoRoll.Dimensions
+pianoRollDimensions model =
     { isNarrow = isTouchLayout model
     , hasChords = not (List.isEmpty (Data.ChordTrack.namedSpans (Data.Project.timeline model.project) model.project.chordTrack))
     , hasWave = not (Array.isEmpty model.refPeaks)
@@ -4209,7 +4217,7 @@ updateCore msg model =
             else
                 ( { model
                     | chordProgressionModalOpen = True
-                    , chordSheetDraft = Just (Data.ChordSheet.toSheetText model.project.sections model.project.chordTrack |> Data.ChordTrack.wrapBarLines 4)
+                    , chordSheetDraft = Just (chordSheetDraftText model.project)
                   }
                 , Cmd.none
                 )

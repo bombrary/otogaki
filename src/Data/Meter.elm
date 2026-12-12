@@ -3,8 +3,6 @@ module Data.Meter exposing
     , default
     , fromString
     , options
-    , stepsPerBar
-    , stepsPerBeat
     , ticksPerBar
     , ticksPerBeat
     , toString
@@ -36,18 +34,6 @@ ticksPerBeat meter =
 ticksPerBar : Meter -> Int
 ticksPerBar meter =
     ticksPerBeat meter * Basics.max 1 meter.numerator
-
-
-{-| グリッドのマス目数。1マス = 16分音符相当。
--}
-stepsPerBar : Meter -> Int
-stepsPerBar meter =
-    Basics.max 1 (ticksPerBar meter // Data.Time.ticksPerSixteenth)
-
-
-stepsPerBeat : Meter -> Int
-stepsPerBeat meter =
-    Basics.max 1 (ticksPerBeat meter // Data.Time.ticksPerSixteenth)
 
 
 toString : Meter -> String

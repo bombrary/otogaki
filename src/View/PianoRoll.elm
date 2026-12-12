@@ -1,6 +1,6 @@
 module View.PianoRoll exposing
     ( Config
-    , Dims
+    , Dimensions
     , ResizeHandle(..)
     , RulerHandlers
     , RulerOpts
@@ -295,7 +295,7 @@ gridHeight isNarrow =
 {-| ピアノロール枠の高さ計算に必要な「どの帯があるか」の情報。view と Main.elm の初期センタリング計算の
 両方が同じ値を参照できるようにするのが目的（二重管理を避ける）。
 -}
-type alias Dims =
+type alias Dimensions =
     { isNarrow : Bool
     , hasChords : Bool
     , hasWave : Bool
@@ -305,7 +305,7 @@ type alias Dims =
 
 {-| ヘッダ帯（ルーラー + コード帯 + 波形）の高さ(px)。
 -}
-headerHeight : Dims -> Int
+headerHeight : Dimensions -> Int
 headerHeight dims =
     rulerHeight
         + (if dims.hasChords then
@@ -324,7 +324,7 @@ headerHeight dims =
 
 {-| ピアノロール枠の内容全体（ヘッダ + グリッド + Velレーン）の高さ(px)。枠の max-height に使う。
 -}
-frameContentHeight : Dims -> Int
+frameContentHeight : Dimensions -> Int
 frameContentHeight dims =
     headerHeight dims
         + gridHeight dims.isNarrow
@@ -367,7 +367,7 @@ defaultCenterPitch =
 {-| 指定の音高の行が、ヘッダ帯と Vel レーンを除いた「見えているグリッド領域」の中央に来る scrollTop。
 起動時の初期センタリングで使う（src/Main.elm の centerPianoRollCmd）。
 -}
-centerScrollTop : Dims -> Float -> Int -> Float
+centerScrollTop : Dimensions -> Float -> Int -> Float
 centerScrollTop dims viewportHeight pitch =
     let
         rowH =
@@ -534,7 +534,7 @@ view config opts =
                 |> List.reverse
                 |> List.map (keyRow config opts.octaveConvention opts.highlightedPitch opts.scalePitchClasses opts.isNarrow)
         , body = gridView config opts
-        , footer = Just { left = velLabelCell, cell = velocityLaneView config opts }
+        , footer = Just { left = velocityLabelCell, cell = velocityLaneView config opts }
         }
 
 
@@ -740,8 +740,8 @@ waveStrip peaks peakDt secsPerTick offsetMs totalBars pxPerSixteenth =
 
 {-| 左下の Vel ラベルセル。scrollFrame の footer.left に渡す。
 -}
-velLabelCell : Html msg
-velLabelCell =
+velocityLabelCell : Html msg
+velocityLabelCell =
     Html.div
         [ HA.style "height" (String.fromInt velocityLaneHeight ++ "px")
         , HA.style "box-sizing" "border-box"

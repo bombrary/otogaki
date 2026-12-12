@@ -10,7 +10,6 @@ module Data.Project exposing
     , empty
     , insertBars
     , insertVoicing
-    , mapAllNotes
     , mapNoteTrackNotes
     , mapNotes
     , mergeNotes

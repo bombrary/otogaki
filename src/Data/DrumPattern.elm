@@ -1,4 +1,4 @@
-module Data.DrumPattern exposing (Lanes(..), Mode(..), Pattern, Velocity(..), apply, byName, flatVelocity, patterns)
+module Data.DrumPattern exposing (Lanes(..), Mode(..), Pattern, Velocity(..), apply, byName, patterns)
 
 import Data.Meter
 import Data.Project exposing (Project)
